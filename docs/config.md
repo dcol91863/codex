@@ -12,6 +12,48 @@ Codex can connect to MCP servers configured in `~/.codex/config.toml`. See the c
 
 - https://developers.openai.com/codex/config-reference
 
+### MCP environment variables
+
+When configuring `mcp_servers`, use MCP environment fields instead of shell-style
+expansion in `args`.
+
+- `args` are passed as literal argv entries (no `$VAR` / `${VAR}` expansion).
+- For stdio servers, pass secrets via `env_vars` (copy from parent environment)
+  or `env` (set explicit key/value pairs).
+- For streamable HTTP servers, use `bearer_token_env_var` and/or
+  `env_http_headers`.
+
+Example (stdio):
+
+```toml
+[mcp_servers.context7]
+command = "npx"
+args = ["-y", "@upstash/context7-mcp", "--api-key", "$API_KEY_CONTEXT7_MCP"]
+env_vars = ["API_KEY_CONTEXT7_MCP"]
+```
+
+For flags that need a secret value, set that value in `env` or rely on server-
+specific env vars from `env_vars`. Do not expect `"$API_KEY_CONTEXT7_MCP"` in
+`args` to be expanded.
+
+Example (streamable HTTP):
+
+```toml
+[mcp_servers.internal]
+url = "https://mcp.example.com"
+bearer_token_env_var = "INTERNAL_MCP_TOKEN"
+
+[mcp_servers.internal.env_http_headers]
+"X-Api-Key" = "INTERNAL_MCP_API_KEY"
+```
+
+Environment variable values are resolved when the MCP client/server process is
+initialized.
+
+Note: `shell_environment_policy` controls shell tool execution, not MCP server
+environment wiring. MCP environment values come from `env`, `env_vars`,
+`bearer_token_env_var`, and `env_http_headers`.
+
 ## Apps (Connectors)
 
 Use `$` in the composer to insert a ChatGPT connector; the popover lists accessible

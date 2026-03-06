@@ -2207,6 +2207,9 @@ impl ChatComposer {
         if let Some(result) = self.try_dispatch_bare_slash_command() {
             return (result, true);
         }
+        if let Some(result) = self.try_dispatch_bare_exit_alias() {
+            return (result, true);
+        }
 
         // If we're in a paste-like burst capture, treat Enter/Ctrl+Shift+Q as part of the burst
         // and accumulate it rather than submitting or inserting immediately.
@@ -2310,6 +2313,22 @@ impl ChatComposer {
         } else {
             None
         }
+    }
+
+    /// Check if the input is a bare exit alias (`quit`/`exit`) and dispatch it.
+    fn try_dispatch_bare_exit_alias(&mut self) -> Option<InputResult> {
+        if !self.slash_commands_enabled() {
+            return None;
+        }
+
+        let cmd = match self.textarea.text().trim() {
+            "quit" => SlashCommand::Quit,
+            "exit" => SlashCommand::Exit,
+            _ => return None,
+        };
+
+        self.textarea.set_text_clearing_elements("");
+        Some(InputResult::Command(cmd))
     }
 
     /// Check if the input is a slash command with args (e.g., /review args) and dispatch it.
@@ -5092,6 +5111,72 @@ mod tests {
         let (result, _) =
             composer.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(matches!(result, InputResult::Command(SlashCommand::Diff)));
+    }
+
+    #[test]
+    fn bare_quit_alias_dispatches_exit_command() {
+        use crate::slash_command::SlashCommand;
+
+        let (tx, _rx) = unbounded_channel::<AppEvent>();
+        let sender = AppEventSender::new(tx);
+        let mut composer = ChatComposer::new(
+            true,
+            sender,
+            false,
+            "Ask Codex to do anything".to_string(),
+            false,
+        );
+
+        composer.textarea.set_text_clearing_elements("  quit  ");
+
+        let (result, submitted) = composer.handle_submission(false);
+        assert!(submitted);
+        assert!(matches!(result, InputResult::Command(SlashCommand::Quit)));
+        assert!(composer.textarea.text().is_empty());
+    }
+
+    #[test]
+    fn bare_exit_alias_dispatches_exit_command() {
+        use crate::slash_command::SlashCommand;
+
+        let (tx, _rx) = unbounded_channel::<AppEvent>();
+        let sender = AppEventSender::new(tx);
+        let mut composer = ChatComposer::new(
+            true,
+            sender,
+            false,
+            "Ask Codex to do anything".to_string(),
+            false,
+        );
+
+        composer.textarea.set_text_clearing_elements("exit");
+
+        let (result, submitted) = composer.handle_submission(false);
+        assert!(submitted);
+        assert!(matches!(result, InputResult::Command(SlashCommand::Exit)));
+        assert!(composer.textarea.text().is_empty());
+    }
+
+    #[test]
+    fn bare_exit_alias_requires_exact_match() {
+        let (tx, _rx) = unbounded_channel::<AppEvent>();
+        let sender = AppEventSender::new(tx);
+        let mut composer = ChatComposer::new(
+            true,
+            sender,
+            false,
+            "Ask Codex to do anything".to_string(),
+            false,
+        );
+
+        composer.textarea.set_text_clearing_elements("exit now");
+
+        let (result, submitted) = composer.handle_submission(false);
+        assert!(submitted);
+        match result {
+            InputResult::Submitted { text, .. } => assert_eq!(text, "exit now"),
+            other => panic!("expected normal submission, got {other:?}"),
+        }
     }
 
     /// Behavior: if a burst is buffering text and the user presses a non-char key, flush the
